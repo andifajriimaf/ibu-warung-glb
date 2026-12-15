@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ibu Warung — Model Viewer</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #14161a;
+    --panel: #1d2027;
+    --line: #2c313a;
+    --text: #e8eaee;
+    --muted: #98a0ad;
+    --accent: #c98b4b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; touch-action: none; }
+
+  header {
+    position: absolute; top: 0; left: 0; right: 0; padding: 14px 16px;
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .01em; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+
+  #controls {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    background: linear-gradient(to top, rgba(20,22,26,.95), rgba(20,22,26,0));
+  }
+  button {
+    appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    font: inherit; font-size: 14px; padding: 9px 15px; border-radius: 10px; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  button:hover { border-color: #3d434e; }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #17140f; font-weight: 600; }
+
+  #status {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    text-align: center; color: var(--muted); font-size: 14px; max-width: 34ch;
+  }
+  #status.error { color: #f0857a; }
+  #status[hidden] { display: none; }
+
+  #meta { margin-left: auto; display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<header>
+  <h1>Ibu Warung</h1>
+  <p>warung vendor · <span id="clip-name">—</span></p>
+</header>
+
+<div id="status">Memuat models/ibu-warung.glb…</div>
+
+<div id="controls">
+  <button id="btn-idle" aria-pressed="true" disabled>Idle</button>
+  <button id="btn-walk" aria-pressed="false" disabled>Walk</button>
+  <button id="btn-spin" aria-pressed="true">Putar otomatis</button>
+  <div id="meta"><span id="meta-size"></span><span id="meta-clips"></span></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const MODEL_URL = 'models/ibu-warung.glb';
+const CLIP_IDLE = /^idle/i;
+const CLIP_WALK = /^walk/i;
+
+const statusEl = document.getElementById('status');
+const btnIdle = document.getElementById('btn-idle');
+const btnWalk = document.getElementById('btn-walk');
+const btnSpin = document.getElementById('btn-spin');
+const clipNameEl = document.getElementById('clip-name');
+const metaSizeEl = document.getElementById('meta-size');
+const metaClipsEl = document.getElementById('meta-clips');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14161a);
+scene.fog = new THREE.Fog(0x14161a, 6, 16);
+
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(1.4, 1.55, 3.1);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.9, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 0.8;
+controls.maxDistance = 8;
+controls.maxPolarAngle = Math.PI * 0.52;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.9;
+
+// Ground and lighting: three point, matched to the Blender preview stage.
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(9, 64).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x24272d, roughness: 0.95, metalness: 0 })
+);
+ground.receiveShadow = true;
+scene.add(ground);
+
+scene.add(new THREE.HemisphereLight(0x9fb4d0, 0x2a2622, 0.7));
+
+const key = new THREE.DirectionalLight(0xfff1dd, 2.4);
+key.position.set(-2.2, 3.4, 2.6);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 0.5;
+key.shadow.camera.far = 12;
+key.shadow.camera.left = -2.5;
+key.shadow.camera.right = 2.5;
+key.shadow.camera.top = 3;
+key.shadow.camera.bottom = -1;
+key.shadow.bias = -0.0008;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0xbdd2ff, 0.65);
+fill.position.set(2.8, 1.8, 2.2);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xffd9a8, 1.1);
+rim.position.set(0.6, 2.4, -3.0);
+scene.add(rim);
+
+// Model
+let mixer = null;
+const actions = {};
+let current = null;
+
+function setClip(which) {
+  const action = actions[which];
+  if (!action) return;
+  if (current && current !== action) current.fadeOut(0.25);
+  action.reset().setEffectiveWeight(1).fadeIn(0.25).play();
+  current = action;
+  btnIdle.setAttribute('aria-pressed', String(which === 'idle'));
+  btnWalk.setAttribute('aria-pressed', String(which === 'walk'));
+  clipNameEl.textContent = which === 'walk' ? 'Walk · 24 frame loop' : 'Idle · 96 frame loop';
+}
+
+const loader = new GLTFLoader();
+loader.load(
+  MODEL_URL,
+  (gltf) => {
+    const model = gltf.scene;
+    model.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        child.frustumCulled = false;
+      }
+    });
+    scene.add(model);
+
+    // Frame the character: MPFB exports Y up already, feet at the origin.
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const centre = new THREE.Vector3();
+    box.getCenter(centre);
+    controls.target.set(0, Math.max(0.6, centre.y), 0);
+    const distance = Math.max(size.y, 0.5) * 1.7;
+    camera.position.set(distance * 0.42, centre.y + size.y * 0.22, distance);
+    controls.update();
+
+    metaSizeEl.textContent = `${size.y.toFixed(2)} m · ${gltf.animations.length} klip`;
+
+    mixer = new THREE.AnimationMixer(model);
+    const names = [];
+    for (const clip of gltf.animations) {
+      names.push(clip.name);
+      if (CLIP_IDLE.test(clip.name)) actions.idle = mixer.clipAction(clip);
+      else if (CLIP_WALK.test(clip.name)) actions.walk = mixer.clipAction(clip);
+    }
+    metaClipsEl.textContent = names.join(', ');
+
+    if (!actions.idle && !actions.walk) {
+      statusEl.textContent = `Tidak ada klip Idle/Walk. Klip yang ada: ${names.join(', ') || '(kosong)'}`;
+      statusEl.classList.add('error');
+      return;
+    }
+
+    btnIdle.disabled = !actions.idle;
+    btnWalk.disabled = !actions.walk;
+    setClip(actions.idle ? 'idle' : 'walk');
+    statusEl.hidden = true;
+  },
+  (event) => {
+    if (event.total) {
+      const percent = Math.round((event.loaded / event.total) * 100);
+      statusEl.textContent = `Memuat models/ibu-warung.glb… ${percent}%`;
+    }
+  },
+  (error) => {
+    console.error(error);
+    statusEl.classList.add('error');
+    statusEl.textContent = 'Gagal memuat models/ibu-warung.glb. Jalankan build workflow dulu, atau buka halaman lewat GitHub Pages.';
+  }
+);
+
+btnIdle.addEventListener('click', () => setClip('idle'));
+btnWalk.addEventListener('click', () => setClip('walk'));
+btnSpin.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  btnSpin.setAttribute('aria-pressed', String(controls.autoRotate));
+});
+btnSpin.setAttribute('aria-pressed', 'true');
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const delta = clock.getDelta();
+  if (mixer) mixer.update(delta);
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

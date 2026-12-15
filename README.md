@@ -72,10 +72,11 @@ Everything lives at the top of `tools/build_character.py`:
 - `APRON_CHEST_FRACTION`, `APRON_HEM_FRACTION` — apron width as a fraction of body
   height. The apron is placed from the rig's own bone positions, so it stays on the
   chest whatever scale MPFB builds at.
-- `_batik_color_node()` — the batik motif. It is baked to a 1024 px texture because
+- `_batik_color_node()` — the batik motif. It is baked to a 512 px texture because
   glTF carries images, not shader graphs.
 
-Size control: textures are capped at 1024 px by `limit_textures()`, assets are added
+Size control: textures are capped at 512 px by `limit_textures()` (nine PNGs at 1024 px
+made the first build 8.25 MB), assets are added
 at subdivision level 0 and the apron at level 1, so the GLB stays inside the 6 MB
 budget. `build-report.json` records the final size, vertex and bone counts.
 

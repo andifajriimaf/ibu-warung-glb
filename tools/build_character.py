@@ -28,7 +28,7 @@ MH_ASSETS_ZIP = os.environ.get("MH_ASSETS_ZIP", "")
 OUT_DIR = os.path.abspath(os.environ.get("OUT_DIR", "dist"))
 MODEL_PATH = os.path.join(OUT_DIR, "models", "ibu-warung.glb")
 FPS = 24
-MAX_TEXTURE_SIZE = 1024
+MAX_TEXTURE_SIZE = 512
 
 MISSING_BONES = set()
 REPORT = {"missing_assets": []}
@@ -543,7 +543,7 @@ def build_apron(basemesh, daster, rig, height):
 # Batik daster material
 # ---------------------------------------------------------------------------
 
-BATIK_TEXTURE_SIZE = 1024
+BATIK_TEXTURE_SIZE = 512
 
 
 def _batik_color_node(tree, x=0, y=0):
@@ -621,7 +621,7 @@ def _batik_color_node(tree, x=0, y=0):
 
 
 def build_daster_material(daster):
-    """Bake the procedural batik into a 1024 px texture: glTF carries images,
+    """Bake the procedural batik into a 512 px texture: glTF carries images,
     not shader graphs."""
     if daster is None:
         log("no daster object; skipping the batik material")

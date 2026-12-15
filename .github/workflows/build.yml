@@ -14,16 +14,18 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Plain literals on purpose: the env and runner contexts are not available in
+# a step's "name" or "with" fields, so only the shell sees these.
 env:
   BLENDER_VERSION: 4.2.23
   BLENDER_TARBALL: blender-4.2.23-linux-x64.tar.xz
   BLENDER_URL: https://download.blender.org/release/Blender4.2/blender-4.2.23-linux-x64.tar.xz
   MPFB_REPO: https://github.com/makehumancommunity/mpfb2
   MH_ASSETS_URL: https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
-  # The extension root Blender 4.2 actually reads, so it can be cached across runs.
+  BLENDER_HOME: /home/runner/work/_temp/toolchain/blender
+  ASSETS_ZIP: /home/runner/work/_temp/toolchain/makehuman_system_assets_cc0.zip
   BLENDER_EXT: /home/runner/.config/blender/4.2/extensions
-  BLENDER_HOME: ${{ runner.temp }}/toolchain/blender
-  ASSETS_ZIP: ${{ runner.temp }}/toolchain/makehuman_system_assets_cc0.zip
+  TOOLCHAIN_CACHE: /home/runner/work/_temp/toolchain
 
 jobs:
   build:
@@ -36,27 +38,27 @@ jobs:
       - name: Cache Blender and the CC0 asset zip
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/toolchain
-          key: toolchain-blender-${{ env.BLENDER_VERSION }}-assets-v1
+          path: /home/runner/work/_temp/toolchain
+          key: toolchain-blender-4.2.23-assets-v1
 
       - name: Cache the MPFB2 extension
         uses: actions/cache@v4
         with:
-          path: ${{ env.BLENDER_EXT }}/user_default/mpfb
-          key: extension-mpfb-${{ env.BLENDER_VERSION }}-v1
+          path: /home/runner/.config/blender/4.2/extensions/user_default/mpfb
+          key: extension-mpfb-4.2.23-v1
 
       # --------------------------------------------------------------- blender
-      - name: Install Blender ${{ env.BLENDER_VERSION }}
+      - name: Install Blender 4.2 LTS
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/toolchain"
+          mkdir -p "$TOOLCHAIN_CACHE"
           if [ ! -x "$BLENDER_HOME/blender" ]; then
             echo "::group::downloading Blender"
-            curl -fsSL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/$BLENDER_TARBALL" "$BLENDER_URL"
-            ls -lh "$RUNNER_TEMP/$BLENDER_TARBALL"
+            curl -fsSL --retry 3 --retry-delay 5 -o "$TOOLCHAIN_CACHE/$BLENDER_TARBALL" "$BLENDER_URL"
+            ls -lh "$TOOLCHAIN_CACHE/$BLENDER_TARBALL"
             mkdir -p "$BLENDER_HOME"
-            tar -xJf "$RUNNER_TEMP/$BLENDER_TARBALL" -C "$BLENDER_HOME" --strip-components=1
-            rm -f "$RUNNER_TEMP/$BLENDER_TARBALL"
+            tar -xJf "$TOOLCHAIN_CACHE/$BLENDER_TARBALL" -C "$BLENDER_HOME" --strip-components=1
+            rm -f "$TOOLCHAIN_CACHE/$BLENDER_TARBALL"
             echo "::endgroup::"
           else
             echo "Blender restored from cache"
@@ -74,11 +76,11 @@ jobs:
           mkdir -p "$BLENDER_EXT/user_default"
           if [ ! -f "$DEST/blender_manifest.toml" ]; then
             echo "::group::cloning MPFB2"
-            rm -rf "$RUNNER_TEMP/mpfb2"
-            git clone --depth 1 "$MPFB_REPO" "$RUNNER_TEMP/mpfb2"
-            ( cd "$RUNNER_TEMP/mpfb2" && git log -1 --oneline )
+            rm -rf "$TOOLCHAIN_CACHE/mpfb2"
+            git clone --depth 1 "$MPFB_REPO" "$TOOLCHAIN_CACHE/mpfb2"
+            ( cd "$TOOLCHAIN_CACHE/mpfb2" && git log -1 --oneline )
             rm -rf "$DEST"
-            cp -r "$RUNNER_TEMP/mpfb2/src/mpfb" "$DEST"
+            cp -r "$TOOLCHAIN_CACHE/mpfb2/src/mpfb" "$DEST"
             echo "::endgroup::"
           else
             echo "MPFB2 restored from cache"
@@ -102,11 +104,10 @@ jobs:
 
       # ----------------------------------------------------------------- build
       - name: Build the character
-        env:
-          MH_ASSETS_ZIP: ${{ env.ASSETS_ZIP }}
-          OUT_DIR: dist
         run: |
           set -euo pipefail
+          export MH_ASSETS_ZIP="$ASSETS_ZIP"
+          export OUT_DIR=dist
           mkdir -p dist
           "$BLENDER_HOME/blender" --background --factory-startup \
             --python tools/build_character.py --python-exit-code 1 \
@@ -161,11 +162,13 @@ jobs:
           ls -R site
           du -sh site
 
-      - uses: actions/configure-pages@v5
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
         with:
           enablement: true
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
@@ -197,5 +200,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
+      - name: Deploy to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4
